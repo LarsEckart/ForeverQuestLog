@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: ForeverQuestLog
+## Notes: Opens the Blizzard quest log with your zone first and local turn-ins easy to spot.
+## Version: 0.2.0
+
+ForeverQuestLog.lua

@@ -1,0 +1,193 @@
+local scroll, zoneTitle, localTurnIns, scrollToTop
+local opened, queued
+
+local function isStandardHeader(info)
+    local classification = Enum.QuestClassification
+    return info and info.isHeader
+        and info.questClassification ~= classification.Campaign
+        and info.questClassification ~= classification.Calling
+end
+
+local function placePriorityRows()
+    if not localTurnIns or not scroll:IsVisible() or scroll.SearchBox:GetText() ~= "" then
+        return
+    end
+
+    local contents = scroll.Contents
+    local rows = contents:GetLayoutChildren()
+    local ordered, zoneRows = {}, {}
+    local i, foundPriority = 1, false
+    while i <= #rows do
+        local header = rows[i]
+        if header.GetButtonType and header:GetButtonType() == QuestLogButtonTypes.Header then
+            local isCurrent = zoneTitle and header:GetText() == zoneTitle and #zoneRows == 0
+            local group = isCurrent and zoneRows or ordered
+            group[#group + 1] = header
+            foundPriority = foundPriority or isCurrent
+
+            local first = i + 1
+            i = first
+            -- Stable partition: a local turn-in goes ahead of other quests in its own group.
+            while i <= #rows do
+                local info = rows[i].info
+                if not info or not info.header or info.header.questLogIndex ~= header.questLogIndex then break end
+                if localTurnIns[info.questID] then
+                    group[#group + 1] = rows[i]
+                    foundPriority = true
+                end
+                i = i + 1
+            end
+            for j = first, i - 1 do
+                if not localTurnIns[rows[j].info.questID] then group[#group + 1] = rows[j] end
+            end
+        else
+            ordered[#ordered + 1] = header
+            i = i + 1
+        end
+    end
+
+    local changed
+    for index = 1, #rows do
+        local row = zoneRows[index] or ordered[index - #zoneRows]
+        if row ~= rows[index] then changed = true end
+    end
+    if changed then
+        -- Keep questLogIndex untouched. Consecutive visual indices let Blizzard
+        -- scroll to a quest and find its neighboring rows as usual.
+        for index, row in ipairs(zoneRows) do row.layoutIndex = index end
+        for index, row in ipairs(ordered) do row.layoutIndex = #zoneRows + index end
+        if zoneRows[1] then zoneRows[1].topPadding = 8 end
+        contents:Layout()
+    end
+    if scrollToTop and foundPriority then
+        scrollToTop = nil
+        scroll:SetVerticalScroll(0)
+    end
+end
+
+local function isWithinMap(child, parent)
+    if not parent or parent.mapType < Enum.UIMapType.Zone then return false end
+    while child and child.parentMapID and child.parentMapID > 0 do
+        if child.parentMapID == parent.mapID then return true end
+        if child.parentMapID == child.mapID then break end
+        child = C_Map.GetMapInfo(child.parentMapID)
+    end
+    return false
+end
+
+local function makeTurnInMatcher(playerMapID, playerMap)
+    local localPins
+    return function(questID)
+        if not playerMapID then return false end
+        local readyForTurnIn = C_QuestLog.ReadyForTurnIn or C_QuestLog.IsComplete
+        if not readyForTurnIn(questID) then return false end
+
+        -- The quest-details panel passes true for the destination, not a travel waypoint.
+        local destination = GetQuestUiMapID and GetQuestUiMapID(questID, true)
+        if destination == playerMapID then return true end
+        local destinationMap = destination and destination > 0 and C_Map.GetMapInfo(destination)
+        if destinationMap and (isWithinMap(destinationMap, playerMap) or isWithinMap(playerMap, destinationMap)) then
+            return true
+        end
+
+        if not localPins then
+            localPins = {}
+            local pins = C_QuestLog.GetQuestsOnMap and C_QuestLog.GetQuestsOnMap(playerMapID)
+            for _, pin in ipairs(pins or {}) do
+                if pin.questID and not pin.isQuestStart then
+                    local pinMap = pin.mapID and pin.mapID ~= playerMapID and C_Map.GetMapInfo(pin.mapID)
+                    if not pin.mapID or pin.mapID == playerMapID
+                        or isWithinMap(pinMap, playerMap) or isWithinMap(playerMap, pinMap) then
+                        localPins[pin.questID] = true
+                    end
+                end
+            end
+        end
+        return localPins[questID] == true
+    end
+end
+
+local function applyOpeningDefaults()
+    local mapID = C_Map.GetBestMapForUnit("player")
+    local mapInfo = mapID and C_Map.GetMapInfo(mapID)
+    local realZone, zone = GetRealZoneText(), GetZoneText()
+    local mapName = mapInfo and mapInfo.name
+    local target, bestRank, header
+    local headers, turnIns, turnInHeaders = {}, {}, {}
+    local isLocalTurnIn = makeTurnInMatcher(mapID, mapInfo)
+
+    for index = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(index)
+        if info and info.isHeader then
+            header = nil
+            if isStandardHeader(info) and info.title and info.title ~= "" then
+                header = info
+                headers[#headers + 1] = info
+                local title = info.title
+                local rank = (title == realZone and 1) or (title == zone and 2) or (title == mapName and 3)
+                if rank and (not bestRank or rank < bestRank) then
+                    target, bestRank = info, rank
+                end
+            end
+        elseif header and info and info.questID and not info.isHidden and not info.isTask
+            and isLocalTurnIn(info.questID) then
+            turnIns[info.questID] = true
+            turnInHeaders[header] = true
+        end
+    end
+
+    if not target and not next(turnIns) then return end
+    zoneTitle, localTurnIns, scrollToTop = target and target.title, turnIns, true
+
+    -- The stock log redraws after these API calls. Manual folding is left alone
+    -- on subsequent redraws; only the visual order is maintained.
+    for _, info in ipairs(headers) do
+        if info == target or turnInHeaders[info] then
+            if info.isCollapsed then ExpandQuestHeader(info.questLogIndex) end
+        elseif not info.isCollapsed then
+            CollapseQuestHeader(info.questLogIndex)
+        end
+    end
+end
+
+local function onListShown()
+    if queued then return end
+    queued = true
+    C_Timer.After(0, function()
+        queued = nil
+        -- Let Blizzard finish opening the list or routing to a specific quest.
+        if not scroll:IsVisible() or scroll.SearchBox:GetText() ~= "" then return end
+        if not opened then
+            opened = true
+            applyOpeningDefaults()
+        end
+        placePriorityRows()
+    end)
+end
+
+local function install()
+    local frame = QuestMapFrame
+    local list = QuestScrollFrame
+    if not (frame and list and list.Contents and list.SearchBox
+        and type(QuestLogQuests_Update) == "function") then
+        return false
+    end
+    scroll = list
+
+    hooksecurefunc("QuestLogQuests_Update", placePriorityRows)
+    frame:HookScript("OnHide", function()
+        opened, zoneTitle, localTurnIns, scrollToTop = nil, nil, nil, nil
+    end)
+    frame:HookScript("OnShow", onListShown)
+    list:HookScript("OnShow", onListShown)
+    if list:IsVisible() then onListShown() end
+    return true
+end
+
+if not install() then
+    local loader = CreateFrame("Frame")
+    loader:RegisterEvent("ADDON_LOADED")
+    loader:SetScript("OnEvent", function(self)
+        if install() then self:UnregisterEvent("ADDON_LOADED") end
+    end)
+end
