@@ -8,13 +8,77 @@ local function isStandardHeader(info)
         and info.questClassification ~= classification.Calling
 end
 
-local function placePriorityRows()
-    if not localTurnIns or not scroll:IsVisible() or scroll.SearchBox:GetText() ~= "" then
-        return
+local readyForTurnIn = C_QuestLog.ReadyForTurnIn or C_QuestLog.IsComplete
+local summaries = {}
+local summaryInset = 32 -- Leave the stock expand/collapse button clear.
+
+local function countByHeader()
+    -- Folded groups have no quest rows, so use the underlying log instead.
+    local counts, group = {}, nil
+    for index = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(index)
+        if info and info.isHeader then
+            group = nil
+            if isStandardHeader(info) then
+                group = { total = 0, ready = 0 }
+                counts[info.questLogIndex] = group
+            end
+        elseif group and info and info.questID and not info.isHidden and not info.isTask then
+            group.total = group.total + 1
+            if readyForTurnIn(info.questID) then group.ready = group.ready + 1 end
+        end
     end
+    return counts
+end
+
+local function showSummary(header, group)
+    local label = summaries[header]
+    if not label then
+        label = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        label:SetPoint("RIGHT", header, "RIGHT", -summaryInset, 0)
+        label:SetTextColor(1, 0.92, 0.76)
+        summaries[header] = label
+    end
+    local total = group.total == 1 and "1 quest" or group.total .. " quests"
+    if group.ready > 0 then
+        total = "|cff66ff66" .. group.ready .. " ready|r · " .. total
+    end
+    label:SetText(total)
+    -- Reserve room for long zone names without changing the button's text.
+    local title = header:GetFontString()
+    if title then
+        local available = header:GetWidth() - label:GetStringWidth() - summaryInset - 32
+        if available > 0 and title:GetUnboundedStringWidth() > available then
+            label.originalWidth = title:GetWidth()
+            title:SetWidth(available)
+        end
+    end
+    label:Show()
+end
+
+local function refreshList()
+    if not scroll:IsVisible() then return end
+    -- Blizzard reuses header buttons, including when switching to search results.
+    for header, label in pairs(summaries) do
+        label:Hide()
+        if label.originalWidth then
+            header:GetFontString():SetWidth(label.originalWidth)
+            label.originalWidth = nil
+        end
+    end
+    if scroll.SearchBox:GetText() ~= "" then return end
 
     local contents = scroll.Contents
     local rows = contents:GetLayoutChildren()
+    local counts = countByHeader()
+    for _, row in ipairs(rows) do
+        local group = counts[row.questLogIndex]
+        if group and row.GetButtonType and row:GetButtonType() == QuestLogButtonTypes.Header then
+            showSummary(row, group)
+        end
+    end
+    if not localTurnIns then return end
+
     local ordered, zoneRows = {}, {}
     local i, foundPriority = 1, false
     while i <= #rows do
@@ -79,7 +143,6 @@ local function makeTurnInMatcher(playerMapID, playerMap)
     local localPins
     return function(questID)
         if not playerMapID then return false end
-        local readyForTurnIn = C_QuestLog.ReadyForTurnIn or C_QuestLog.IsComplete
         if not readyForTurnIn(questID) then return false end
 
         -- The quest-details panel passes true for the destination, not a travel waypoint.
@@ -161,7 +224,7 @@ local function onListShown()
             opened = true
             applyOpeningDefaults()
         end
-        placePriorityRows()
+        refreshList()
     end)
 end
 
@@ -174,7 +237,7 @@ local function install()
     end
     scroll = list
 
-    hooksecurefunc("QuestLogQuests_Update", placePriorityRows)
+    hooksecurefunc("QuestLogQuests_Update", refreshList)
     frame:HookScript("OnHide", function()
         opened, zoneTitle, localTurnIns, scrollToTop = nil, nil, nil, nil
     end)

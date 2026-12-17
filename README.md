@@ -2,6 +2,7 @@
 
 A small addon for WoW Forever that organizes the Blizzard quest log when you open it.
 
+- Each standard header shows the quest total and, in green, how many are ready to turn in anywhere, even when folded.
 - Your current zone is expanded and shown first.
 - Groups with quests ready to turn in locally also expand, with those quests first in their own group.
 - Other groups stay folded in Blizzard's order. You can still expand them manually.
