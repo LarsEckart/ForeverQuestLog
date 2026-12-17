@@ -6,6 +6,12 @@ Use the Blizzard map-attached quest log on WoW Forever (interface 16001). Each t
 
 These are opening defaults: clicking headers still works normally until the log is closed and reopened. Search and special sections keep their Blizzard behavior. Show a right-aligned summary on each standard header, expanded or folded: green `1 ready` followed by ` · 2 quests`, or just the total when none are ready. Count all ready quests in that group regardless of turn-in location. No new settings, saved variables, tracker changes, or required dependencies. Does not modify OneMoreQuest's replacement log; turn off its **Use OneMoreQuest's quest log** option to use ForeverQuestLog alongside it.
 
+## Zone-entry reminder
+
+Help players notice local hand-ins without opening the log. On a change of zone, show a persistent ForeverErrands-style card with the number of local turn-ins, only if positive. Position it below the errands card. Show the player's quest log binding if assigned, rather than calling a Lua map opener that can taint Blizzard's map pins. Offer Dismiss; clear it when the log opens or the zone changes. Stay silent on login, reload and subzone changes. No errand creation, quest list, settings or new dependencies. Coalesce zone and world entry events, compare the player's real zone, and reuse the opening scan without changing the quest log.
+
+Check with the log closed: enter a zone with one or multiple local turn-ins, compare the count with the log, move between subzones, then leave and return. Test the quest log binding, Dismiss and leaving without dismissing. Open the world map in combat after using the binding and check for blocked actions. Expect one card per visit and none after all local quests are handed in.
+
 ## Optional quest chains
 
 With QuestieDB enabled, show a chain icon and position/length beside quest titles. Add a collapsible Quest Chain section before the stock rewards in map quest details. Mark turned-in, selected and upcoming steps. Display remaining XP including the selected quest and any ready but unsubmitted quests. Prefer live rewards, label database estimates, and omit the total for missing data or ambiguous branches. No gold, diagram or standalone indicators.

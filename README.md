@@ -2,6 +2,7 @@
 
 A small addon for WoW Forever that organizes the Blizzard quest log when you open it.
 
+- Enter a zone with local turn-ins and a reminder shows how many are ready. Use the displayed quest log key or click **Dismiss**. There's no timer; leaving the zone also clears it.
 - Each standard header shows the quest total and, in green, how many are ready to turn in anywhere, even when folded.
 - Your current zone is expanded and shown first.
 - Groups with quests ready to turn in locally also expand, with those quests first in their own group.

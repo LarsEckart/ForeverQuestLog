@@ -247,6 +247,68 @@ local function scanZone(mapID, includeStarts)
     return target, matches, headers, matchedHeaders
 end
 
+local reminder
+local function createReminder()
+    local card = CreateFrame("Frame", nil, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    card:SetSize(330, 100)
+    -- Leave room above for a simultaneous ForeverErrands alert.
+    card:SetPoint("TOP", UIParent, "TOP", 0, -270)
+    card:SetFrameStrata("HIGH")
+    card:SetBackdrop({ bgFile = "Interface/Buttons/WHITE8X8", edgeFile = "Interface/Buttons/WHITE8X8", edgeSize = 1 })
+    card:SetBackdropColor(.045, .055, .075, .96)
+    card:SetBackdropBorderColor(.75, .58, .24)
+
+    local heading = card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    heading:SetPoint("TOP", 0, -12)
+    heading:SetText("ForeverQuestLog")
+    card.detail = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    card.detail:SetPoint("TOP", 0, -38)
+
+    -- Let the player's binding open the map-attached log in Blizzard's secure path.
+    card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    card.hint:SetPoint("TOP", 0, -57)
+    local dismiss = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+    dismiss:SetSize(100, 24)
+    dismiss:SetPoint("BOTTOM", 0, 10)
+    dismiss:SetText("Dismiss")
+    dismiss:SetScript("OnClick", function() card:Hide() end)
+    return card
+end
+
+local lastZone, zoneCheckQueued
+local zoneEvents = CreateFrame("Frame")
+zoneEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+zoneEvents:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+zoneEvents:SetScript("OnEvent", function()
+    if zoneCheckQueued then return end
+    zoneCheckQueued = true
+    -- Let the player map and quest pins settle after a loading screen.
+    C_Timer.After(0.5, function()
+        zoneCheckQueued = nil
+        local zone = GetRealZoneText()
+        if not zone or zone == "" or zone == lastZone then return end
+        if reminder then reminder:Hide() end
+        local previous = lastZone
+        lastZone = zone
+        if not previous then return end -- Login or reload.
+
+        local mapID = C_Map.GetBestMapForUnit("player")
+        if not mapID then return end
+        local _, turnIns = scanZone(mapID)
+        local count = 0
+        for _ in pairs(turnIns) do count = count + 1 end
+        if count > 0 and not (scroll and scroll:IsVisible()) then
+            local total = count == 1 and "1 quest" or count .. " quests"
+            reminder = reminder or createReminder()
+            reminder.detail:SetText(total .. " ready to turn in here.")
+            local key = GetBindingKey("TOGGLEQUESTLOG")
+            reminder.hint:SetText(key and ("Press " .. GetBindingText(key, "KEY_") .. " to open the quest log") or "")
+            reminder:SetHeight(key and 118 or 100)
+            reminder:Show()
+        end
+    end)
+end)
+
 local function applyOpeningDefaults()
     local target, matches, headers, matchedHeaders = scanZone(C_Map.GetBestMapForUnit("player"), true)
     if target or next(matches) then
@@ -265,6 +327,7 @@ local function applyOpeningDefaults()
 end
 
 local function onListShown()
+    if reminder then reminder:Hide() end
     if queued then return end
     queued = true
     C_Timer.After(0, function()
