@@ -9,6 +9,12 @@ A small addon for WoW Forever that organizes the Blizzard quest log when you ope
 
 Turn-in matching uses the game's map data, which may identify the larger zone rather than a specific town.
 
+## Quest chains
+
+Enable **QuestieDB** for a chain icon and step count beside quest titles. Select a quest and scroll down to **Quest Chain** above Rewards. Click the heading to fold or expand the steps. A check means turned in, not just ready.
+
+Remaining XP includes every unsubmitted step. An estimate uses QuestieDB base rewards, which may differ with level or bonuses. At a fork or merge, only the known path is shown. Ambiguous paths and missing rewards have no XP total. The first open may take a moment to populate indicators.
+
 ## Install
 
 Extract the release ZIP into `Interface/AddOns` so that `ForeverQuestLog/ForeverQuestLog.toc` is directly inside `AddOns`. Restart WoW and make sure **ForeverQuestLog** is enabled.

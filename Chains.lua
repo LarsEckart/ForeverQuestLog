@@ -1,0 +1,240 @@
+local addon, chains = ...
+local db = GetLibQuestieDB and GetLibQuestieDB(5, addon)
+if not db or not db.Quest then return end
+local Q = db.Quest
+local previous, following, incomplete = {}, {}, {}
+local started, ready, onReady
+
+-- A second distinct link is a fork/merge. Never pick an arbitrary alternative.
+local function link(index, id, other)
+    if index[id] == nil then index[id] = other
+    elseif index[id] ~= other then index[id] = false end
+end
+
+local function connect(a, b)
+    if not a or not b or a <= 0 or b <= 0 or a == b then return end
+    if not Q.Exists(a) then incomplete[b] = true; return end
+    if not Q.Exists(b) then incomplete[a] = true; return end
+    link(previous, b, a)
+    link(following, a, b)
+end
+
+-- Many quests only specify their predecessor. Build the reverse links once,
+-- off the login path, without loading every quest's name or reward data.
+local function startIndex()
+    if started then return end
+    started = true
+    local ids, i = Q.GetAllIds(), 1
+    local function batch()
+        local last = math.min(i + 149, #ids)
+        while i <= last do
+            local id = ids[i]
+            local single, group = Q.preQuestSingle(id), Q.preQuestGroup(id)
+            if single then for _, from in ipairs(single) do connect(from, id) end end
+            if group then for _, from in ipairs(group) do connect(from, id) end end
+            connect(id, Q.nextQuestInChain(id))
+            i = i + 1
+        end
+        if i <= #ids then C_Timer.After(0, batch); return end
+        ready = true
+        onReady()
+    end
+    C_Timer.After(0, batch)
+end
+
+local paths = {}
+local function pathFor(id)
+    if not ready then startIndex(); return end
+    if paths[id] ~= nil then return paths[id] end
+    if not previous[id] and not following[id] then return end
+    local path, seen = {}, {}
+    local function walk(step, links)
+        while step do
+            if seen[step] then return false end
+            seen[step] = true
+            path[#path + 1] = step
+            if incomplete[step] or previous[step] == false or following[step] == false then
+                path.ambiguous = true
+            end
+            step = links[step]
+        end
+        return true
+    end
+    if not walk(id, previous) then paths[id] = false; return end
+    path.position = #path
+    for i = 1, math.floor(#path / 2) do
+        local j = #path - i + 1
+        path[i], path[j] = path[j], path[i]
+    end
+    if not walk(following[id], following) then paths[id] = false; return end
+    paths[id] = path
+    return path
+end
+
+local badges = {}
+local icon = "|TInterface\\AddOns\\" .. addon .. "\\Chain:12:12:0:0:64:64:0:64:0:64:255:226:166|t "
+function chains.RefreshRows(contents, rows)
+    if not ready then startIndex(); return end
+    for _, badge in pairs(badges) do badge:Hide() end
+    local resized
+    for _, row in ipairs(rows) do
+        local path = row.questID and row.StorylineTexture and pathFor(row.questID)
+        if path then
+            local badge = badges[row]
+            if not badge then
+                badge = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                badge:SetTextColor(1, 0.92, 0.76)
+                badges[row] = badge
+            end
+            local edge = row.TagText:IsShown() and row.TagText or row.StorylineTexture
+            badge:SetPoint("RIGHT", edge, "LEFT", -4, 0)
+            badge:SetText(icon .. path.position .. "/" .. #path)
+            badge:Show()
+            -- Stock redraws reset the RIGHT anchor and recalculate row height.
+            -- Preserve room for objectives when a long title wraps another line.
+            local title = row.Text
+            local before = title:GetHeight()
+            title:SetPoint("RIGHT", badge, "LEFT", -5, 0)
+            local delta = title:GetHeight() - before
+            if delta ~= 0 then
+                row:SetHeight(row:GetHeight() + delta)
+                resized = true
+            end
+        end
+    end
+    if resized then contents:Layout() end
+end
+
+local function reward(id)
+    -- Only query the live log for accepted quests, not future steps.
+    if GetQuestLogRewardXP and (not C_QuestLog.IsOnQuest or C_QuestLog.IsOnQuest(id)) then
+        local xp = GetQuestLogRewardXP(id)
+        if xp and xp > 0 then return xp, false end
+    end
+    local support = db.Support and db.Support.Get("QuestXP")
+    local entry = support and support.db and support.db[id]
+    if entry and type(entry[2]) == "number" then return entry[2], true end
+end
+
+local panel, collapsed
+local function makePanel(parent)
+    panel = CreateFrame("Frame", nil, parent)
+    panel:SetWidth(280)
+    panel:SetPoint("TOPLEFT", QuestInfoSpacerFrame, "TOPLEFT", 0, -12)
+    panel.rows = {}
+    local header = CreateFrame("Button", nil, panel)
+    header:SetPoint("TOPLEFT")
+    header:SetSize(280, 24)
+    header:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    panel.toggle = header:CreateTexture(nil, "ARTWORK")
+    panel.toggle:SetSize(18, 18)
+    panel.toggle:SetPoint("LEFT")
+    panel.title = header:CreateFontString(nil, "OVERLAY", "QuestFontNormalSmall")
+    panel.title:SetPoint("LEFT", 21, 0)
+    panel.title:SetText("Quest Chain")
+    panel.count = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    panel.count:SetPoint("RIGHT", -4, 0)
+    panel.xp = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    panel.xp:SetPoint("TOPLEFT", 21, -28)
+    header:SetScript("OnClick", function()
+        collapsed = not collapsed
+        chains.RefreshDetails()
+    end)
+end
+
+local function stepRow(i)
+    local row = panel.rows[i]
+    if not row then
+        row = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row:SetWidth(255)
+        row:SetJustifyH("LEFT")
+        row.mark = panel:CreateTexture(nil, "ARTWORK")
+        row.mark:SetSize(20, 20)
+        row.mark:SetPoint("TOPRIGHT", row, "TOPLEFT", -1, 3)
+        panel.rows[i] = row
+    end
+    return row
+end
+
+local function populate(path)
+    local light = QuestTextContrast and QuestTextContrast.UseLightText()
+    local ink = light and 1 or 0.16
+    panel.title:SetTextColor(ink, ink, ink)
+    panel.count:SetTextColor(ink, ink, ink)
+    panel.count:SetText(path.position .. " of " .. #path)
+    panel.toggle:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+    panel.xp:Hide()
+    for _, row in ipairs(panel.rows) do row:Hide(); row.mark:Hide() end
+    if collapsed then return 24 end
+
+    local total, estimate, missing = 0, false, path.ambiguous
+    local completed = C_QuestLog.IsQuestFlaggedCompleted or IsQuestFlaggedCompleted
+    for i, id in ipairs(path) do
+        local row = stepRow(i)
+        local current = i == path.position
+        local done = not current and completed(id)
+        local name, level = Q.name(id), Q.questLevel(id)
+        if not name or name == "" then name = "Quest #" .. id; missing = true end
+        local prefix = level and level > 0 and ("[" .. level .. "] ") or ""
+        row:SetText(prefix .. name .. (current and " (this quest)" or ""))
+        if current then
+            row.mark:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
+            row:SetTextColor(light and 1 or 0.35, light and 0.82 or 0.12, light and 0.25 or 0)
+        else
+            row.mark:SetTexture(done and "Interface\\Buttons\\UI-CheckBox-Check" or "Interface\\Buttons\\UI-CheckBox-Up")
+            row:SetTextColor(ink, ink, ink, done and 0.7 or 1)
+        end
+        if not done and not missing then
+            local xp, estimated = reward(id)
+            if xp then total = total + xp else missing = true end
+            estimate = estimate or estimated
+        end
+    end
+    local y = 28
+    if not missing and total > 0 then
+        panel.xp:SetTextColor(ink, ink, ink)
+        panel.xp:SetText("Remaining XP: " .. BreakUpLargeNumbers(total) .. (estimate and " (estimated)" or ""))
+        panel.xp:Show()
+        y = y + panel.xp:GetStringHeight() + 8
+    end
+    for i = 1, #path do
+        local row = panel.rows[i]
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 21, -y)
+        row:Show(); row.mark:Show()
+        y = y + math.max(16, row:GetStringHeight()) + 4
+    end
+    return y
+end
+
+function chains.RefreshDetails()
+    local details = QuestMapFrame.DetailsFrame
+    if not details or not details.questID or not details:IsVisible() then return end
+    local contents = details.ScrollFrame.Contents
+    if not QuestInfoSpacerFrame or QuestInfoSpacerFrame:GetParent() ~= contents then return end
+    local path = pathFor(details.questID)
+    if not path and not panel then return end
+    if not panel then makePanel(contents) end
+    local extra = 0
+    if path then
+        local height = populate(path)
+        panel:SetHeight(height)
+        extra = height + 18
+    end
+    panel:SetShown(path and true or false)
+    -- Blizzard reserves the last part of the scroll child for pinned rewards.
+    -- Always start from the stock rewards height, never the extended spacer.
+    local rewards = details.RewardsFrameContainer.RewardsFrame
+    QuestInfoSpacerFrame:SetHeight(rewards:GetHeight() + extra)
+    details.ScrollFrame:UpdateScrollChildRect()
+end
+
+function chains.Install(frame, refreshList)
+    onReady = function()
+        refreshList()
+        chains.RefreshDetails()
+    end
+    if type(QuestMapFrame_ShowQuestDetails) == "function" then
+        hooksecurefunc("QuestMapFrame_ShowQuestDetails", chains.RefreshDetails)
+    end
+    frame:HookScript("OnShow", function() C_Timer.After(0, chains.RefreshDetails) end)
+end

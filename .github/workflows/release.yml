@@ -37,7 +37,7 @@ jobs:
           Path("dist").mkdir(exist_ok=True)
           with ZipFile(f"dist/ForeverQuestLog-v{version}.zip", "w", ZIP_DEFLATED) as archive:
               archive.writestr("ForeverQuestLog/ForeverQuestLog.toc", toc)
-              for name in (*runtime_files, "README.md"):
+              for name in (*runtime_files, "Chain.tga", "README.md"):
                   archive.write(name, f"ForeverQuestLog/{name}")
 
       - name: Create GitHub release

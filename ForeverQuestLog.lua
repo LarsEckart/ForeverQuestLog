@@ -1,3 +1,4 @@
+local _, chains = ...
 local scroll, zoneTitle, localTurnIns, scrollToTop
 local opened, queued
 
@@ -66,10 +67,10 @@ local function refreshList()
             label.originalWidth = nil
         end
     end
-    if scroll.SearchBox:GetText() ~= "" then return end
-
     local contents = scroll.Contents
     local rows = contents:GetLayoutChildren()
+    if chains and chains.RefreshRows then chains.RefreshRows(contents, rows) end
+    if scroll.SearchBox:GetText() ~= "" then return end
     local counts = countByHeader()
     for _, row in ipairs(rows) do
         local group = counts[row.questLogIndex]
@@ -236,6 +237,7 @@ local function install()
         return false
     end
     scroll = list
+    if chains and chains.Install then chains.Install(frame, refreshList) end
 
     hooksecurefunc("QuestLogQuests_Update", refreshList)
     frame:HookScript("OnHide", function()

@@ -1,6 +1,8 @@
 ## Interface: 16001
 ## Title: ForeverQuestLog
 ## Notes: Opens the Blizzard quest log with your zone first and local turn-ins easy to spot.
-## Version: 0.2.0
+## Version: 0.3.0
+## OptionalDeps: QuestieDB
 
+Chains.lua
 ForeverQuestLog.lua
