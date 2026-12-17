@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Use the Blizzard map-attached quest log on WoW Forever (interface 16001). Each time the log opens, put the player's current zone group at the top and expand it. Also expand groups with quests ready to turn in in the player's zone, and put those quests first within their original groups. Keep all other groups in Blizzard order and fold groups with neither match. If there's no current-zone group and no local turn-in, fold all standard groups in Blizzard order. Use the player's location, not the zone currently displayed on the map.
+Use the Blizzard map-attached quest log on WoW Forever (interface 16001). Each time the log opens, put the player's current zone group at the top and expand it. Also expand groups with quests ready to turn in in the player's zone, and put those quests first within their original groups. With optional QuestieDB, also expand groups with local NPC or object starters. Within each group show local turn-ins, then local starts, then other quests, preserving order within each tier. Keep remaining groups in Blizzard order and fold unmatched groups. Use the player's location, not the zone currently displayed on the map.
 
 These are opening defaults: clicking headers still works normally until the log is closed and reopened. Search and special sections keep their Blizzard behavior. Show a right-aligned summary on each standard header, expanded or folded: green `1 ready` followed by ` · 2 quests`, or just the total when none are ready. Count all ready quests in that group regardless of turn-in location. No new settings, saved variables, tracker changes, or required dependencies. Does not modify OneMoreQuest's replacement log; turn off its **Use OneMoreQuest's quest log** option to use ForeverQuestLog alongside it.
 
@@ -14,10 +14,13 @@ Build a cached bidirectional prerequisite index in batches on first use. Follow 
 
 ## Implementation
 
+Only on opening, map QuestieDB starter spawn areas to player zone maps using its ZoneDB mappings and overrides. Match possible starters, not actual acceptance history. Do not infer starts from item drops, duplicate quests, or include starts in reminders. Missing data leaves existing behavior intact.
+
 On opening, match a standard header against localized player zone names. For quests ready to turn in, check Blizzard's destination map (not a travel waypoint) or a local quest pin if the destination doesn't establish a match. Match the zone map or its submaps; if Blizzard supplies only the larger zone, the result can't distinguish neighborhoods within it. Skip quests with no usable location. Use Blizzard's expand/collapse APIs once per opening and scroll to the top. Reapply only visual ordering after Blizzard redraws; leave quest log indices, search result ordering, and manual folding choices alone. On stock list redraws, tally non-hidden, non-task quests by header index from the full quest log, not the visible rows. Reuse a native font string per header and clear summaries during search. No polling.
 
 ## In-game checks
 
+- With QuestieDB, open in Tanaris with Consolation Prize (95472). Riverglades should expand with the quest below any local turn-ins but above unrelated quests. Confirm no extra turn-in reminder, then check Riverglades and an unrelated zone.
 - With QuestieDB, check Cherry for Your Thoughts? shows 3/4, two checks, the selected step and one upcoming step. Expect about 5,450 XP at full base rewards. Check ready vs. turned in, folding, long names, search, changing selection and a standalone quest. Confirm stock rewards remain reachable.
 - Check missing XP and branches have no total. Disable QuestieDB and verify the original workflows below.
 

@@ -5,6 +5,7 @@ A small addon for WoW Forever that organizes the Blizzard quest log when you ope
 - Each standard header shows the quest total and, in green, how many are ready to turn in anywhere, even when folded.
 - Your current zone is expanded and shown first.
 - Groups with quests ready to turn in locally also expand, with those quests first in their own group.
+- With **QuestieDB**, groups also expand for quests offered by an NPC or object in your zone. These appear after local turn-ins and before other quests. This uses known starter locations, not where you personally accepted the quest.
 - Other groups stay folded in Blizzard's order. You can still expand them manually.
 
 Turn-in matching uses the game's map data, which may identify the larger zone rather than a specific town.

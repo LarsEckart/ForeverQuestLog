@@ -1,5 +1,5 @@
 local _, chains = ...
-local scroll, zoneTitle, localTurnIns, scrollToTop
+local scroll, zoneTitle, priorities, scrollToTop
 local opened, queued
 
 local function isStandardHeader(info)
@@ -78,7 +78,7 @@ local function refreshList()
             showSummary(row, group)
         end
     end
-    if not localTurnIns then return end
+    if not priorities then return end
 
     local ordered, zoneRows = {}, {}
     local i, foundPriority = 1, false
@@ -92,18 +92,19 @@ local function refreshList()
 
             local first = i + 1
             i = first
-            -- Stable partition: a local turn-in goes ahead of other quests in its own group.
+            -- Keep Blizzard order within each tier: turn-ins, starters, then the rest.
             while i <= #rows do
                 local info = rows[i].info
                 if not info or not info.header or info.header.questLogIndex ~= header.questLogIndex then break end
-                if localTurnIns[info.questID] then
-                    group[#group + 1] = rows[i]
-                    foundPriority = true
-                end
                 i = i + 1
             end
-            for j = first, i - 1 do
-                if not localTurnIns[rows[j].info.questID] then group[#group + 1] = rows[j] end
+            for tier = 1, 3 do
+                for j = first, i - 1 do
+                    if (priorities[rows[j].info.questID] or 3) == tier then
+                        group[#group + 1] = rows[j]
+                        if tier < 3 then foundPriority = true end
+                    end
+                end
             end
         else
             ordered[#ordered + 1] = header
@@ -171,13 +172,53 @@ local function makeTurnInMatcher(playerMapID, playerMap)
     end
 end
 
-local function applyOpeningDefaults()
-    local mapID = C_Map.GetBestMapForUnit("player")
+-- QuestieDB's ZoneDB supplies Lua source. Read only numeric mappings, as in ForeverErrands.
+local areaMaps
+local function makeStarterMatcher(mapID, mapInfo)
+    local db = chains and chains.db
+    if not mapInfo or not db or not db.Support then return end
+    if not areaMaps then
+        local zones = db.Support.Get("ZoneDB")
+        local data = zones and zones.private
+        if not data or type(data.areaIdToUiMapId) ~= "string" then return end
+        areaMaps = {}
+        local function loadPairs(source)
+            for area, map in source:gmatch("%[(%d+)%]%s*=%s*(%d+)") do
+                areaMaps[tonumber(area)] = tonumber(map)
+            end
+        end
+        loadPairs(data.areaIdToUiMapId)
+        loadPairs(data.areaIdToUiMapIdOverride or "")
+    end
+
+    local function hasLocalSpawn(source, ids)
+        if not source or not ids then return false end
+        for _, id in pairs(ids) do
+            for area in pairs(source.Get(id, "spawns") or {}) do
+                local map = areaMaps[area]
+                if map == mapID then return true end
+                local starterMap = map and map > 0 and C_Map.GetMapInfo(map)
+                if starterMap and (isWithinMap(starterMap, mapInfo) or isWithinMap(mapInfo, starterMap)) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    return function(id)
+        local starts = db.Quest.Exists(id) and db.Quest.Get(id, "startedBy")
+        return starts and (hasLocalSpawn(db.Npc, starts[1]) or hasLocalSpawn(db.Object, starts[2]))
+    end
+end
+
+local function scanZone(mapID, includeStarts)
     local mapInfo = mapID and C_Map.GetMapInfo(mapID)
     local realZone, zone = GetRealZoneText(), GetZoneText()
     local mapName = mapInfo and mapInfo.name
     local target, bestRank, header
-    local headers, turnIns, turnInHeaders = {}, {}, {}
+    local headers, matches, matchedHeaders = {}, {}, {}
+    local isLocalStart = includeStarts and makeStarterMatcher(mapID, mapInfo)
     local isLocalTurnIn = makeTurnInMatcher(mapID, mapInfo)
 
     for index = 1, C_QuestLog.GetNumQuestLogEntries() do
@@ -193,21 +234,29 @@ local function applyOpeningDefaults()
                     target, bestRank = info, rank
                 end
             end
-        elseif header and info and info.questID and not info.isHidden and not info.isTask
-            and isLocalTurnIn(info.questID) then
-            turnIns[info.questID] = true
-            turnInHeaders[header] = true
+        elseif header and info and info.questID and not info.isHidden and not info.isTask then
+            local id = info.questID
+            local tier = isLocalTurnIn(id) and 1 or (isLocalStart and isLocalStart(id) and 2)
+            if tier then
+                matches[id] = tier
+                matchedHeaders[header] = true
+            end
         end
     end
 
-    if target or next(turnIns) then
-        zoneTitle, localTurnIns, scrollToTop = target and target.title, turnIns, true
+    return target, matches, headers, matchedHeaders
+end
+
+local function applyOpeningDefaults()
+    local target, matches, headers, matchedHeaders = scanZone(C_Map.GetBestMapForUnit("player"), true)
+    if target or next(matches) then
+        zoneTitle, priorities, scrollToTop = target and target.title, matches, true
     end
 
     -- The stock log redraws after these API calls. Manual folding is left alone
     -- on subsequent redraws; only the visual order is maintained.
     for _, info in ipairs(headers) do
-        if info == target or turnInHeaders[info] then
+        if info == target or matchedHeaders[info] then
             if info.isCollapsed then ExpandQuestHeader(info.questLogIndex) end
         elseif not info.isCollapsed then
             CollapseQuestHeader(info.questLogIndex)
@@ -242,7 +291,7 @@ local function install()
 
     hooksecurefunc("QuestLogQuests_Update", refreshList)
     frame:HookScript("OnHide", function()
-        opened, zoneTitle, localTurnIns, scrollToTop = nil, nil, nil, nil
+        opened, zoneTitle, priorities, scrollToTop = nil, nil, nil, nil
     end)
     frame:HookScript("OnShow", onListShown)
     list:HookScript("OnShow", onListShown)

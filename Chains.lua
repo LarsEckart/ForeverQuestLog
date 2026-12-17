@@ -1,6 +1,7 @@
 local addon, chains = ...
 local db = GetLibQuestieDB and GetLibQuestieDB(5, addon)
 if not db or not db.Quest then return end
+chains.db = db
 local Q = db.Quest
 local previous, following, incomplete = {}, {}, {}
 local started, ready, onReady
