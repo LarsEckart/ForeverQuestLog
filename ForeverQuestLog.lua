@@ -200,8 +200,9 @@ local function applyOpeningDefaults()
         end
     end
 
-    if not target and not next(turnIns) then return end
-    zoneTitle, localTurnIns, scrollToTop = target and target.title, turnIns, true
+    if target or next(turnIns) then
+        zoneTitle, localTurnIns, scrollToTop = target and target.title, turnIns, true
+    end
 
     -- The stock log redraws after these API calls. Manual folding is left alone
     -- on subsequent redraws; only the visual order is maintained.
