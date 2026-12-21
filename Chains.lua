@@ -5,6 +5,26 @@ chains.db = db
 local Q = db.Quest
 local previous, following, incomplete = {}, {}, {}
 local started, ready, onReady
+local paths, indexedLevel = {}, 0
+
+-- {turn-in, pickup}. Only journal-backed links supply a missing predecessor.
+-- Guide handoffs are suggestions, never requirements for the pickup.
+local connections = {
+    {95283, 95284, journal = true}, -- The Missing Kor'kron -> The Elite of the Elite
+    {98325, 4903, journal = true},  -- Blood and Thunder -> Warlord's Command
+    {7564, 7623, journal = true},   -- Wildeyes -> Lord Banehollow
+    {359, 356},     -- Forsaken Duties -> Rear Guard Patrol
+    {445, 447},     -- Delivery to Silverpine Forest -> A Recipe For Death
+    {3221, 447},    -- Speak with Renferrel -> A Recipe For Death
+    {429, 447},     -- Wild Hearts -> A Recipe For Death
+    {12, 65},       -- The People's Militia -> The Defias Brotherhood
+    {95141, 93786}, -- Report to Rog'mar -> A Message in Blood
+    {95141, 93787}, -- Report to Rog'mar -> Food for the Taking
+    {3517, 92346},  -- Stealing Knowledge -> Beneath Nordrassil
+    {88813, 92345}, -- The Head of the Serpent -> Beneath Nordrassil
+    {2982, 3445},   -- The High Wilderness -> The Sunken Temple
+    {7601, 8420},   -- What Niby Commands -> Hot and Itchy
+}
 
 -- A second distinct link is a fork/merge. Never pick an arbitrary alternative.
 local function link(index, id, other)
@@ -20,6 +40,31 @@ local function connect(a, b)
     local first = following[a]
     if first ~= nil and first ~= b then chains.RecordFork(a, first, b) end
     link(following, a, b)
+end
+
+-- Apply newly eligible connections on the first log refresh after leveling.
+local function updateConnections()
+    local level = UnitLevel("player")
+    if level <= indexedLevel then return end
+    local _, _, classID = UnitClass("player")
+    local classMask = 2 ^ (classID - 1)
+    for _, entry in ipairs(connections) do
+        local from, to = entry[1], entry[2]
+        if previous[to] == nil and Q.Exists(from) and Q.Exists(to) then
+            local minimum = Q.requiredLevel(to) or 1
+            local classes = Q.requiredClasses(to) or 0
+            if minimum <= level and (classes == 0 or bit.band(classes, classMask) ~= 0) then
+                if entry.journal then
+                    connect(from, to)
+                else
+                    chains.RecordFork(from, following[from], to, true)
+                end
+            end
+        end
+    end
+    indexedLevel = level
+    paths = {}
+    chains.ResetLeadCache()
 end
 
 -- Many quests only specify their predecessor. Build the reverse links once,
@@ -45,7 +90,6 @@ local function startIndex()
     C_Timer.After(0, batch)
 end
 
-local paths = {}
 local function pathFor(id)
     if not ready then startIndex(); return end
     if paths[id] ~= nil then return paths[id] end
@@ -78,6 +122,7 @@ local badges = {}
 local icon = "|TInterface\\AddOns\\" .. addon .. "\\Chain:12:12:0:0:64:64:0:64:0:64:255:226:166|t "
 function chains.RefreshRows(contents, rows)
     if not ready then startIndex(); return end
+    updateConnections()
     for row, badge in pairs(badges) do
         badge:Hide()
         if row.foreverDungeonMarker then row.foreverDungeonMarker:Hide() end
@@ -87,7 +132,7 @@ function chains.RefreshRows(contents, rows)
         local id = row.StorylineTexture and row.questID
         local path = id and pathFor(id)
         local edge = id and (row.TagText:IsShown() and row.TagText or row.StorylineTexture)
-        local marker = id and following[id] ~= nil and chains.DungeonMarker(row, id, following, edge)
+        local marker = id and (following[id] or chains.forks[id]) and chains.DungeonMarker(row, id, following, edge)
         if path or marker then
             local badge = badges[row]
             if not badge then
@@ -167,6 +212,7 @@ end
 
 -- Only expand forks for the selected quest. Keep the cached list path linear.
 local function detailPath(id)
+    if ready then updateConnections() end
     local path = pathFor(id)
     if not ready then return end
     local root = path and path[1] or id
@@ -180,19 +226,23 @@ local function detailPath(id)
         return path
     end
 
-    local tree, seen = { ambiguous = true, indent = {} }, {}
-    local function visit(step, depth, branchStart)
+    local tree, seen = { ambiguous = true, indent = {}, suggested = {} }, {}
+    local function visit(step, depth, branchStart, suggested)
         while step and not seen[step] do
             seen[step] = true
             tree[#tree + 1] = step
             tree.indent[#tree] = math.min(depth, 6) * 12
+            tree.suggested[#tree] = suggested
+            suggested = nil
             if step == id then tree.position = #tree end
             local fork = chains.forks[step]
             if fork then
                 local children = {}
                 for child in pairs(fork) do children[#children + 1] = child end
                 table.sort(children)
-                for _, child in ipairs(children) do visit(child, depth + 1, true) end
+                for _, child in ipairs(children) do
+                    visit(child, depth + 1, true, fork[child] == "suggested")
+                end
                 return
             end
             -- Nest the rest of each route under its first quest.
@@ -224,7 +274,9 @@ local function populate(path)
         local name, level = Q.name(id), Q.questLevel(id)
         if not name or name == "" then name = "Quest #" .. id; missing = true end
         local prefix = level and level > 0 and ("[" .. level .. "] ") or ""
-        row:SetText(prefix .. chains.DungeonStepIcon(id) .. name .. (current and " (this quest)" or ""))
+        local suggested = path.suggested and path.suggested[i]
+        local suffix = current and " (this quest)" or (suggested and " (suggested pickup)" or "")
+        row:SetText(prefix .. chains.DungeonStepIcon(id) .. name .. suffix)
         if current then
             row.mark:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
             row:SetTextColor(light and 1 or 0.35, light and 0.82 or 0.12, light and 0.25 or 0)

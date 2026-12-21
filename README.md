@@ -25,7 +25,7 @@ Each heading shows how many quests you have, even when collapsed. The green numb
 
 A chain icon and step count next to a quest title show that it’s part of a series. Select the quest and scroll to **Quest Chain** above **Rewards** to see the steps. A check mark means you’ve already turned in that quest.
 
-A dungeon swirl means a later step leads to a known dungeon quest. Hover over the swirl to see the dungeon, quest name and number of steps ahead. In **Quest Chain** details, the swirl marks the steps that take you into a dungeon.
+A dungeon swirl means a later step leads to a known dungeon quest. Hover over the swirl to see the dungeon, quest name and number of steps ahead. In **Quest Chain** details, the swirl marks the steps that take you into a dungeon. A **suggested pickup** is an optional quest to look for at the same NPC, not a required step. Suggestions respect your level and class.
 
 **Remaining XP** estimates how much XP you can still earn from the chain, including quests ready to turn in. Your level and bonuses can change the actual reward. The quest list counts steps up to a fork. In the details, each branch is indented under the quest that unlocks it. There’s no XP estimate for branching chains, unclear paths or missing reward data.
 

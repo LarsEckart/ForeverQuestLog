@@ -22,6 +22,7 @@ dungeon("Zul'Farrak", {2770, 2846, 2865, 2936, 2991, 3527, 80411})
 dungeon("Maraudon", {7046, 93404})
 dungeon("Sunken Temple", {1445, 1475, 3446, 3447, 3528, 4143, 4146, 8232, 8236, 8253, 8257, 8413, 8418, 8422, 8425, 9053})
 dungeon("Blackrock Depths", {3802, 3907, 3981, 3982, 4001, 4003, 4024, 4063, 4082, 4126, 4132, 4134, 4136, 4241, 4263, 4264, 4282, 4322, 4341, 4342, 4362, 7201, 9015})
+dungeon("Lower Blackrock Spire", {4903})
 dungeon("Blackrock Spire", {4734, 4735, 4764, 4768, 4788, 4974, 4982, 5081, 5102, 5127, 6502, 6569, 6602, 8966, 8989, 8995})
 dungeon("Scholomance", {4771, 5384, 5466, 5515, 7629, 7647, 8258, 8969, 8992, 97169, 97185})
 dungeon("Stratholme", {5125, 5213, 5263, 5282, 5463, 5848, 6163, 8945, 8968, 8991, 84330})
@@ -45,9 +46,15 @@ end
 -- Keep just the extra edges lost when the linear chain index stops at a fork.
 local forks, cache = {}, {}
 chains.forks = forks
-function chains.RecordFork(id, first, other)
-    if first then forks[id] = { [first] = true } end
-    forks[id][other] = true
+function chains.RecordFork(id, first, other, suggested)
+    local fork = forks[id] or {}
+    forks[id] = fork
+    if first then fork[first] = true end
+    fork[other] = suggested and "suggested" or true
+end
+
+function chains.ResetLeadCache()
+    cache = {}
 end
 
 local function nearest(id, following)
