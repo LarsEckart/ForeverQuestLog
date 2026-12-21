@@ -156,7 +156,6 @@ local function stepRow(i)
     local row = panel.rows[i]
     if not row then
         row = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        row:SetWidth(255)
         row:SetJustifyH("LEFT")
         row.mark = panel:CreateTexture(nil, "ARTWORK")
         row.mark:SetSize(20, 20)
@@ -166,12 +165,51 @@ local function stepRow(i)
     return row
 end
 
+-- Only expand forks for the selected quest. Keep the cached list path linear.
+local function detailPath(id)
+    local path = pathFor(id)
+    if not ready then return end
+    local root = path and path[1] or id
+    if path then
+        local branched = false
+        for _, step in ipairs(path) do
+            if chains.forks[step] then branched = true; break end
+        end
+        if not branched then return path end
+    elseif not chains.forks[id] then
+        return path
+    end
+
+    local tree, seen = { ambiguous = true, indent = {} }, {}
+    local function visit(step, depth, branchStart)
+        while step and not seen[step] do
+            seen[step] = true
+            tree[#tree + 1] = step
+            tree.indent[#tree] = math.min(depth, 6) * 12
+            if step == id then tree.position = #tree end
+            local fork = chains.forks[step]
+            if fork then
+                local children = {}
+                for child in pairs(fork) do children[#children + 1] = child end
+                table.sort(children)
+                for _, child in ipairs(children) do visit(child, depth + 1, true) end
+                return
+            end
+            -- Nest the rest of each route under its first quest.
+            if branchStart then depth, branchStart = depth + 1, false end
+            step = following[step]
+        end
+    end
+    visit(root, 0, false)
+    return tree
+end
+
 local function populate(path)
     local light = QuestTextContrast and QuestTextContrast.UseLightText()
     local ink = light and 1 or 0.16
     panel.title:SetTextColor(ink, ink, ink)
     panel.count:SetTextColor(ink, ink, ink)
-    panel.count:SetText(path.position .. " of " .. #path)
+    panel.count:SetText(path.indent and (#path .. " quests") or (path.position .. " of " .. #path))
     panel.toggle:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
     panel.xp:Hide()
     for _, row in ipairs(panel.rows) do row:Hide(); row.mark:Hide() end
@@ -186,7 +224,7 @@ local function populate(path)
         local name, level = Q.name(id), Q.questLevel(id)
         if not name or name == "" then name = "Quest #" .. id; missing = true end
         local prefix = level and level > 0 and ("[" .. level .. "] ") or ""
-        row:SetText(prefix .. name .. (current and " (this quest)" or ""))
+        row:SetText(prefix .. chains.DungeonStepIcon(id) .. name .. (current and " (this quest)" or ""))
         if current then
             row.mark:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
             row:SetTextColor(light and 1 or 0.35, light and 0.82 or 0.12, light and 0.25 or 0)
@@ -209,7 +247,9 @@ local function populate(path)
     end
     for i = 1, #path do
         local row = panel.rows[i]
-        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 21, -y)
+        local indent = path.indent and path.indent[i] or 0
+        row:SetWidth(255 - indent)
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 21 + indent, -y)
         row:Show(); row.mark:Show()
         y = y + math.max(16, row:GetStringHeight()) + 4
     end
@@ -221,7 +261,7 @@ function chains.RefreshDetails()
     if not details or not details.questID or not details:IsVisible() then return end
     local contents = details.ScrollFrame.Contents
     if not QuestInfoSpacerFrame or QuestInfoSpacerFrame:GetParent() ~= contents then return end
-    local path = pathFor(details.questID)
+    local path = detailPath(details.questID)
     if not path and not panel then return end
     if not panel then makePanel(contents) end
     local extra = 0

@@ -33,8 +33,17 @@ dungeon("Excavation Site: Wetlands", {95646, 95682, 98815})
 dungeon("The Drowned City", {95775, 95776, 95787, 95788})
 dungeon("The Hall of Thanes", {96393})
 
+local hasPortal = C_Texture.GetAtlasInfo("Dungeon")
+local fallback = "Interface\\Icons\\Spell_Arcane_PortalStormWind"
+local inlinePortal = hasPortal and "|A:Dungeon:14:14|a " or ("|T" .. fallback .. ":14:14|t ")
+
+function chains.DungeonStepIcon(id)
+    return destination[id] and inlinePortal or ""
+end
+
 -- Keep just the extra edges lost when the linear chain index stops at a fork.
 local forks, cache = {}, {}
+chains.forks = forks
 function chains.RecordFork(id, first, other)
     if first then forks[id] = { [first] = true } end
     forks[id][other] = true
@@ -101,10 +110,10 @@ function chains.DungeonMarker(row, id, following, edge)
         frame:SetScript("OnHide", hideLead)
         local portal = frame:CreateTexture(nil, "OVERLAY")
         portal:SetAllPoints()
-        if C_Texture.GetAtlasInfo("Dungeon") then
+        if hasPortal then
             portal:SetAtlas("Dungeon")
         else
-            portal:SetTexture("Interface\\Icons\\Spell_Arcane_PortalStormWind")
+            portal:SetTexture(fallback)
         end
     end
     frame.hits = hits
