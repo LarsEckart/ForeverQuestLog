@@ -15,5 +15,6 @@
 ## Version: 0.3.0
 ## OptionalDeps: QuestieDB
 
+DungeonLeads.lua
 Chains.lua
 ForeverQuestLog.lua

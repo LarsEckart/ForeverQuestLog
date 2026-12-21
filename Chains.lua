@@ -17,6 +17,8 @@ local function connect(a, b)
     if not Q.Exists(a) then incomplete[b] = true; return end
     if not Q.Exists(b) then incomplete[a] = true; return end
     link(previous, b, a)
+    local first = following[a]
+    if first ~= nil and first ~= b then chains.RecordFork(a, first, b) end
     link(following, a, b)
 end
 
@@ -76,26 +78,33 @@ local badges = {}
 local icon = "|TInterface\\AddOns\\" .. addon .. "\\Chain:12:12:0:0:64:64:0:64:0:64:255:226:166|t "
 function chains.RefreshRows(contents, rows)
     if not ready then startIndex(); return end
-    for _, badge in pairs(badges) do badge:Hide() end
+    for row, badge in pairs(badges) do
+        badge:Hide()
+        if row.foreverDungeonMarker then row.foreverDungeonMarker:Hide() end
+    end
     local resized
     for _, row in ipairs(rows) do
-        local path = row.questID and row.StorylineTexture and pathFor(row.questID)
-        if path then
+        local id = row.StorylineTexture and row.questID
+        local path = id and pathFor(id)
+        local edge = id and (row.TagText:IsShown() and row.TagText or row.StorylineTexture)
+        local marker = id and following[id] ~= nil and chains.DungeonMarker(row, id, following, edge)
+        if path or marker then
             local badge = badges[row]
             if not badge then
                 badge = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 badge:SetTextColor(1, 0.92, 0.76)
                 badges[row] = badge
             end
-            local edge = row.TagText:IsShown() and row.TagText or row.StorylineTexture
-            badge:SetPoint("RIGHT", edge, "LEFT", -4, 0)
-            badge:SetText(icon .. path.position .. "/" .. #path)
-            badge:Show()
+            if path then
+                badge:SetPoint("RIGHT", marker or edge, "LEFT", -4, 0)
+                badge:SetText(icon .. path.position .. "/" .. #path)
+                badge:Show()
+            end
             -- Stock redraws reset the RIGHT anchor and recalculate row height.
             -- Preserve room for objectives when a long title wraps another line.
             local title = row.Text
             local before = title:GetHeight()
-            title:SetPoint("RIGHT", badge, "LEFT", -5, 0)
+            title:SetPoint("RIGHT", path and badge or marker, "LEFT", -5, 0)
             local delta = title:GetHeight() - before
             if delta ~= 0 then
                 row:SetHeight(row:GetHeight() + delta)

@@ -18,6 +18,12 @@ With QuestieDB enabled, show a chain icon and position/length beside quest title
 
 Build a cached bidirectional prerequisite index in batches on first use. Follow unambiguous links, stopping at forks and merges. Reuse row labels and detail controls, refreshing completion and XP from current data. Leave the stock log intact without QuestieDB.
 
+## Dungeon leads
+
+Mark prerequisites of upcoming dungeon quests with Blizzard's Dungeon swirl beside the chain count. Hover to see the nearest dungeon, quest and distance, including ties. Keep forks available for this search without changing chain counts or XP. Search forward on demand, cache results and stop cycles. Match reviewed QuestieDB dungeon steps rather than treating every delivery in a dungeon category as a visit. No raid markers, current-step marker, new dependencies or settings.
+
+Check Testing the Wells → Destruction in Deadmines (6 steps), the Defias escort (two leads), The Forgotten Pools → Leaders of the Fang (5 steps), and Screecher Spirits → Zul'Farrak then The Ancient Egg → Sunken Temple. Verify the swirl disappears on the last step, row reuse clears tooltips and clicking still opens details.
+
 ## Implementation
 
 Only on opening, map QuestieDB starter spawn areas to player zone maps using its ZoneDB mappings and overrides. Match possible starters, not actual acceptance history. Do not infer starts from item drops, duplicate quests, or include starts in reminders. Missing data leaves existing behavior intact.
